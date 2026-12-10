@@ -359,6 +359,27 @@ def cmd_report(a):
     print(md)
 
 
+def cmd_review_sheet(a):
+    from askright import review
+
+    chosen = review.pick(bank.load(a.role), a.per_cell)
+    out = review.export_sheet(chosen, Path(a.out))
+    print(f"{len(chosen)} questions -> {out}")
+    print("Fill `decision` (approve / edit / retire); for edit, put the new key in new_essential, items separated "
+          "by ' | '. Then: askright review-apply --reviewer <your name>")
+
+
+def cmd_review_apply(a):
+    from askright import review
+
+    questions = bank.load(a.role)
+    changed, summary = review.apply_sheet(Path(a.sheet), questions, a.reviewer)
+    if changed:
+        bank.save(a.role, questions)
+    print(json.dumps(summary, indent=2))
+    print("Changed keys are re-checked by the gates: run askright gates --strict" if summary["edited"] else "")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="askright")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -473,6 +494,18 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("push-bank", help="upload bank/ and gold/ to the private dataset repo")
     s.add_argument("--message", default="update bank")
     s.set_defaults(fn=cmd_push_bank)
+
+    s = sub.add_parser("review-sheet", help="spreadsheet of questions whose answer keys you check")
+    s.add_argument("--role", default="data_analyst")
+    s.add_argument("--per-cell", type=int, default=4)
+    s.add_argument("--out", default=str(config.BANK / "review" / "key_review.csv"))
+    s.set_defaults(fn=cmd_review_sheet)
+
+    s = sub.add_parser("review-apply", help="apply approve / edit / retire decisions from the review sheet")
+    s.add_argument("--role", default="data_analyst")
+    s.add_argument("--sheet", default=str(config.BANK / "review" / "key_review.csv"))
+    s.add_argument("--reviewer", required=True, help="your name or initials, recorded as answer_key_checked_by")
+    s.set_defaults(fn=cmd_review_apply)
 
     s = sub.add_parser("report", help="final report: every target met, missed or not measured")
     s.add_argument("--examples", type=int, default=5, help="worked pilot examples to include")

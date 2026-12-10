@@ -175,3 +175,31 @@ def test_skill_aliases_merge_near_duplicates():
 
     assert canonical("Communication skills") == canonical("Stakeholder management") == "stakeholder communication"
     assert canonical("Google Data Studio") == "looker studio" and canonical("Looker") == "looker"
+
+
+def test_review_sheet_round_trip(tmp_path, make_question):
+    import csv as _csv
+
+    from askright import review
+
+    qs = [make_question(i, status="passed_gates") for i in range(1, 7)]
+    chosen = review.pick(qs, per_cell=4)
+    assert len(chosen) == 4
+    sheet = review.export_sheet(chosen, tmp_path / "r.csv")
+    rows = list(_csv.DictReader(open(sheet, encoding="utf-8-sig")))
+    rows[0]["decision"] = "approve"
+    rows[1].update(decision="edit", new_essential="the fan-out | a fix to one row per sale")
+    rows[2]["decision"] = "retire"
+    rows[3]["decision"] = "maybe"
+    with open(sheet, "w", newline="", encoding="utf-8-sig") as f:
+        w = _csv.DictWriter(f, fieldnames=review.COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
+    before = {q.id: q.key_hash() for q in qs}
+    changed, s = review.apply_sheet(sheet, qs, "me")
+    assert (s["approved"], s["edited"], s["retired"], len(s["problems"])) == (2, 1, 1, 1)
+    by_id = {q.id: q for q in qs}
+    edited = by_id[rows[1]["id"]]
+    assert edited.status == "approved" and edited.answer_key_checked_by == "me"
+    assert edited.answer_key.essential == ["the fan-out", "a fix to one row per sale"]
+    assert edited.key_hash() != before[edited.id] and by_id[rows[2]["id"]].status == "retired"

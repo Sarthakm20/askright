@@ -23,5 +23,6 @@ data/seed_questions.jsonl
 # dataset repo while volunteers are answering: `askright push-bank` / `askright pull-bank`.
 # bank/examples/ holds made-up sample questions for tests and CI.
 bank/*.jsonl
+bank/review/
 gold/*.jsonl
 comparison/
