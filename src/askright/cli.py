@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from askright import bank, config, gates, hosted, ingest
-from askright.schema import append_jsonl, load_skill_map, read_jsonl
+from askright.schema import append_jsonl, load_skill_map, read_jsonl, write_jsonl
 
 
 def _seed_texts() -> list[str]:
@@ -200,7 +200,8 @@ def cmd_eval(a):
 
     questions = {q.id: q for q in bank.load()}
     grader = get_llm("grader")
-    report = {}
+    previous = config.REPORTS / "eval.json"   # keep parts run earlier: --part stress must not erase the judge result
+    report = json.loads(previous.read_text(encoding="utf-8")) if previous.exists() else {}
     if a.part in ("grader", "all") and (gold := read_jsonl(config.GOLD / "answers.jsonl")):
         report["grader"] = evaluate.grader_agreement(grader, gold, questions)
     if a.part in ("stress", "all") and (stress := read_jsonl(config.GOLD / "stress.jsonl")):
@@ -380,6 +381,17 @@ def cmd_review_apply(a):
     print("Changed keys are re-checked by the gates: run askright gates --strict" if summary["edited"] else "")
 
 
+def cmd_stress_apply(a):
+    from askright import review
+
+    rows, summary = review.apply_stress_sheet(Path(a.sheet), bank.load(a.role))
+    if rows:
+        write_jsonl(config.GOLD / "stress.jsonl", rows)
+    print(json.dumps(summary, indent=2))
+    if rows:
+        print(f"{len(rows)} scored answers -> gold/stress.jsonl. Then: askright eval --part stress")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="askright")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -506,6 +518,11 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--sheet", default=str(config.BANK / "review" / "key_review.csv"))
     s.add_argument("--reviewer", required=True, help="your name or initials, recorded as answer_key_checked_by")
     s.set_defaults(fn=cmd_review_apply)
+
+    s = sub.add_parser("stress-apply", help="scored stress answers from the check sheet -> gold/stress.jsonl")
+    s.add_argument("--role", default="data_analyst")
+    s.add_argument("--sheet", default=str(config.BANK / "review" / "stress_check.csv"))
+    s.set_defaults(fn=cmd_stress_apply)
 
     s = sub.add_parser("report", help="final report: every target met, missed or not measured")
     s.add_argument("--examples", type=int, default=5, help="worked pilot examples to include")

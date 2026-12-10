@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -104,6 +105,19 @@ def model_family(model: str) -> str:
     return next((fam for prefix, fam in _FAMILIES.items() if name.startswith(prefix)), name)
 
 
+MAX_RATE_LIMIT_WAIT = 900  # seconds; longer waits fail fast so a run doesn't hang for hours
+_RETRY_RE = re.compile(r"(?:retry|try again) in\s*((?:[\d.]+h)?\s*(?:[\d.]+m(?!s))?\s*(?:[\d.]+s)?)", re.I)
+
+
+def retry_after_seconds(message: str) -> float | None:
+    """'Please try again in 1m14.3s' / 'Please retry in 18h45m33s' -> seconds; None if no wait is given."""
+    m = _RETRY_RE.search(message or "")
+    if not m or not m.group(1).strip():
+        return None
+    parts = {unit: value for value, unit in re.findall(r"([\d.]+)([hms])", m.group(1))}
+    return float(parts.get("h", 0)) * 3600 + float(parts.get("m", 0)) * 60 + float(parts.get("s", 0))
+
+
 class OpenAICompatLLM:
     # Free tiers allow a few requests a minute; wait it out rather than fail the run.
     RATE_LIMIT_WAITS = (10, 20, 40, 60, 60, 60)
@@ -132,8 +146,11 @@ class OpenAICompatLLM:
                 )
             except (openai.RateLimitError, openai.InternalServerError) as e:
                 body = getattr(getattr(e, "response", None), "text", "") or ""
-                if "per day" in body.lower() or "PerDay" in body:   # waiting minutes won't help a daily cap
-                    raise LLMError(f"{self.model}: daily request limit reached. {body[:400]}") from e
+                told = retry_after_seconds(body)
+                if told is not None and told > MAX_RATE_LIMIT_WAIT:   # e.g. a daily cap that resets tomorrow
+                    raise LLMError(f"{self.model}: limit reached, resets in {told / 3600:.1f} h. {body[:300]}") from e
+                if told is not None and wait is not None:
+                    wait = max(wait, told + 2)                        # rolling windows: wait what the provider says
                 if wait is None:
                     raise LLMError(f"{self.model}: still rate-limited or overloaded after retries ({e})") from e
                 print(f"  {self.model}: {type(e).__name__}, waiting {wait}s", file=sys.stderr, flush=True)

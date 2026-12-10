@@ -52,6 +52,8 @@ judge, both free tiers. Other options:
 | Run gates (what CI runs) | `askright gates --changed-since origin/main --strict` |
 | Coverage per cell | `askright coverage` |
 | Grade one answer | `askright grade da-sql-int-001 "the join fans out..."` |
+| Check answer keys before serving | `askright review-sheet`, fill `bank/review/key_review.csv`, then `askright review-apply --reviewer <you>` |
+| Score the 60 stress answers | fill `gold` (1-5) in `bank/review/stress_check.csv`, then `askright stress-apply` |
 | Golden-set eval | `askright eval --part all` |
 | Calibrate (≥ 30 real answers) | `askright calibrate --write` |
 | Adaptive vs fixed | `askright simulate --experts data/expert_ratings.csv --fixed-form bank/forms/screening_dev.txt` |

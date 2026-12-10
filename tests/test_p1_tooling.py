@@ -203,3 +203,34 @@ def test_review_sheet_round_trip(tmp_path, make_question):
     assert edited.status == "approved" and edited.answer_key_checked_by == "me"
     assert edited.answer_key.essential == ["the fan-out", "a fix to one row per sale"]
     assert edited.key_hash() != before[edited.id] and by_id[rows[2]["id"]].status == "retired"
+
+
+def test_retry_after_parsing():
+    from askright.llm import retry_after_seconds
+
+    assert retry_after_seconds("Rate limit reached ... Please try again in 1m14.304s. Need more") == 74.304
+    assert retry_after_seconds("Please retry in 18h45m33.44s.") == 18 * 3600 + 45 * 60 + 33.44
+    assert retry_after_seconds("Please try again in 950ms") is None or retry_after_seconds("try again in 950ms") < 5
+    assert retry_after_seconds("quota exceeded") is None
+
+
+def test_stress_sheet_keeps_only_scored_rows(tmp_path, make_question):
+    import csv as _csv
+
+    from askright import review
+
+    qs = [make_question(1, status="passed_gates"), make_question(2, status="retired")]
+    sheet = tmp_path / "s.csv"
+    cols = ["id", "question_id", "category", "answer", "gold", "keep"]
+    rows = [("s-1", qs[0].id, "different_method", "a", "5", "yes"),     # kept
+            ("s-2", qs[0].id, "missing_idea", "b", "", "yes"),          # not scored yet
+            ("s-3", qs[0].id, "confidently_wrong", "c", "1", "no"),     # dropped
+            ("s-4", qs[1].id, "wrong_reasoning", "d", "2", "yes"),      # retired question
+            ("s-5", qs[0].id, "different_method", "e", "7", "yes")]     # out of range
+    with open(sheet, "w", newline="", encoding="utf-8-sig") as f:
+        w = _csv.writer(f)
+        w.writerow(cols)
+        w.writerows(rows)
+    kept, s = review.apply_stress_sheet(sheet, qs)
+    assert [r["id"] for r in kept] == ["s-1"] and kept[0]["gold"] == 5.0
+    assert (s["kept"], s["unscored"], s["dropped"], len(s["problems"])) == (1, 1, 1, 2)

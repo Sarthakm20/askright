@@ -95,3 +95,36 @@ def apply_sheet(sheet: Path, questions: list[Question], reviewer: str) -> tuple[
                 continue
             changed.append(q)
     return changed, summary
+
+
+# Stress answers (bank/review/stress_check.csv): hard answers drafted to test the grader. A person scores each one
+# blind in `gold` (1-5); rows with no gold score, or keep = no, stay out of gold/stress.jsonl.
+STRESS_CATEGORIES = ("different_method", "different_wording", "missing_idea", "wrong_reasoning", "confidently_wrong")
+
+
+def apply_stress_sheet(sheet: Path, questions: list[Question]) -> tuple[list[dict], dict]:
+    live = {q.id for q in questions if q.status != "retired"}
+    rows, summary = [], {"kept": 0, "unscored": 0, "dropped": 0, "problems": []}
+    with open(sheet, newline="", encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            sid, qid, cat = row.get("id", "").strip(), row.get("question_id", "").strip(), row.get("category", "")
+            if (row.get("keep") or "yes").strip().lower() == "no":
+                summary["dropped"] += 1
+                continue
+            if not (row.get("gold") or "").strip():
+                summary["unscored"] += 1
+                continue
+            try:
+                gold = float(row["gold"])
+            except ValueError:
+                gold = 0.0
+            if not 1 <= gold <= 5:
+                summary["problems"].append(f"{sid}: gold must be a number from 1 to 5")
+            elif qid not in live:
+                summary["problems"].append(f"{sid}: question {qid} is not in the bank or is retired")
+            elif cat not in STRESS_CATEGORIES:
+                summary["problems"].append(f"{sid}: unknown category {cat!r}")
+            else:
+                rows.append({"id": sid, "question_id": qid, "category": cat, "answer": row["answer"], "gold": gold})
+                summary["kept"] += 1
+    return rows, summary
