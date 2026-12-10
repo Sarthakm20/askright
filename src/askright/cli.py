@@ -89,7 +89,7 @@ def cmd_rank_skills(a):
     if a.practitioners:
         report["practitioners"] = mapper.compare_with_practitioners(
             ranking, mapper.load_practitioner_rankings(Path(a.practitioners)))
-    taxonomy = mapper.load_taxonomy(Path(a.onet) if a.onet else None, Path(a.esco) if a.esco else None)
+    taxonomy = mapper.load_taxonomy([Path(p) for p in a.onet or []], Path(a.esco) if a.esco else None)
     report["standard_name_suggestions"] = mapper.suggest_standard_names(ranking, taxonomy)
     _save("skillmap.json", report)
     print(json.dumps(report, indent=2))
@@ -379,7 +379,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--jds", default=str(config.DATA / "clean" / "jds.jsonl"))
     s.add_argument("--extracted", default=str(config.DATA / "clean" / "skills_extracted.jsonl"))
     s.add_argument("--practitioners")
-    s.add_argument("--onet")
+    s.add_argument("--onet", nargs="*", help="O*NET skill files, e.g. data/taxonomy/software_skills.csv")
     s.add_argument("--esco")
     s.add_argument("--top", type=int, default=15)
     s.set_defaults(fn=cmd_rank_skills)

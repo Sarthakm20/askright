@@ -103,19 +103,23 @@ def compare_with_practitioners(jd_ranking: list[str], prac: dict[str, dict[str, 
     }
 
 
-def load_taxonomy(onet_skills: Path | None, esco_skills: Path | None) -> list[tuple[str, str]]:
+def load_taxonomy(onet_skills: Path | list[Path] | None, esco_skills: Path | None) -> list[tuple[str, str]]:
     """Returns (source, standard name) pairs.
 
-    O*NET: Skills.txt / Technology Skills.txt (tab separated; 'Element Name' or 'Example' column).
+    O*NET 31+: software_skills.csv (tools in 'Workplace Example', categories in 'Element Name') and
+    transferable_skills.csv ('Element Name'). Older releases' tab-separated .txt files work too.
     ESCO:  skills_en.csv ('preferredLabel' column).
     """
     names: set[tuple[str, str]] = set()
-    if onet_skills and onet_skills.exists():
-        with open(onet_skills, encoding="utf-8") as f:
-            for r in csv.DictReader(f, delimiter="\t"):
-                name = r.get("Element Name") or r.get("Example")
-                if name:
-                    names.add(("onet", name.strip()))
+    onet_files = onet_skills if isinstance(onet_skills, list) else [onet_skills] if onet_skills else []
+    for path in onet_files:
+        if not path.exists():
+            continue
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            for r in csv.DictReader(f, delimiter="\t" if path.suffix == ".txt" else ","):
+                for col in ("Workplace Example", "Example", "Element Name"):
+                    if (r.get(col) or "").strip():
+                        names.add(("onet", r[col].strip()))
     if esco_skills and esco_skills.exists():
         with open(esco_skills, newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):

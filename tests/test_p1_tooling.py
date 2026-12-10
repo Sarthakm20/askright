@@ -142,14 +142,14 @@ def test_providers_follow_the_model_name(monkeypatch):
     from askright import llm
 
     assert llm.model_family("claude-opus-5-5") == "anthropic"
-    assert llm.model_family("models/gemini-3.5-flash") == "google"
+    assert llm.model_family("models/gemini-3.5-flash-lite") == "google"
     assert llm.model_family("gpt-5") == "openai" and llm.model_family("llama-3.3-70b") == "meta"
     monkeypatch.setattr(config, "LLM_MODE", "live")
-    monkeypatch.setattr(config, "GRADER_MODEL", "gemini-3.5-flash")
+    monkeypatch.setattr(config, "GRADER_MODEL", "gemini-3.5-flash-lite")
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key")
     grader = llm.get_llm("grader")
     assert isinstance(grader, llm.OpenAICompatLLM) and grader.family == "google"
-    monkeypatch.setattr(config, "GENERATOR_MODEL", "gemini-3.5-flash")
+    monkeypatch.setattr(config, "GENERATOR_MODEL", "gemini-3.5-flash-lite")
     try:
         llm.check_families(llm.get_llm("generator"), llm.get_llm("judge"))
         raise AssertionError("a Gemini generator with a Gemini judge must be refused")

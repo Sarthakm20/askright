@@ -99,7 +99,7 @@ _FAMILIES = {"claude": "anthropic", "gemini": "google", "gemma": "google", "gpt"
 
 
 def model_family(model: str) -> str:
-    """The vendor that trained a model, from its name (e.g. models/gemini-3.5-flash -> google)."""
+    """The vendor that trained a model, from its name (e.g. models/gemini-3.5-flash-lite -> google)."""
     name = model.lower().rsplit("/", 1)[-1]
     return next((fam for prefix, fam in _FAMILIES.items() if name.startswith(prefix)), name)
 
@@ -131,6 +131,9 @@ class OpenAICompatLLM:
                     response_format=schema,
                 )
             except (openai.RateLimitError, openai.InternalServerError) as e:
+                body = getattr(getattr(e, "response", None), "text", "") or ""
+                if "per day" in body.lower() or "PerDay" in body:   # waiting minutes won't help a daily cap
+                    raise LLMError(f"{self.model}: daily request limit reached. {body[:400]}") from e
                 if wait is None:
                     raise LLMError(f"{self.model}: still rate-limited or overloaded after retries ({e})") from e
                 print(f"  {self.model}: {type(e).__name__}, waiting {wait}s", file=sys.stderr, flush=True)

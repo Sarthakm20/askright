@@ -54,7 +54,7 @@ jobs:
             exit 0
           fi
           if [ -z "$ANTHROPIC_API_KEY" ]; then
-            export AR_GRADER_MODEL=gemini-3.5-flash
+            export AR_GRADER_MODEL=gemini-3.5-flash-lite
             echo "::notice::no Anthropic key; grading with Gemini"
           fi
           askright gates

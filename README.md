@@ -34,7 +34,7 @@ judge, both free tiers. Other options:
 - Judge (a different model family, so no model approves its own output): a Google AI Studio key
   in `GEMINI_API_KEY`. Any OpenAI-compatible endpoint works: set `AR_JUDGE_BASE_URL`,
   `AR_JUDGE_MODEL` and `AR_JUDGE_API_KEY_ENV`.
-- **Only a Gemini key?** Set `AR_GRADER_MODEL=gemini-3.5-flash` and the grader uses Gemini too; CI does this
+- **Only a Gemini key?** Set `AR_GRADER_MODEL=gemini-3.5-flash-lite` and the grader uses Gemini too; CI does this
   by itself when the `ANTHROPIC_API_KEY` secret is missing. The generator must come from a different family
   than the judge, so generating with Gemini also needs a non-Gemini judge (e.g. a free Groq Llama key:
   `AR_JUDGE_BASE_URL=https://api.groq.com/openai/v1`, `AR_JUDGE_API_KEY_ENV=GROQ_API_KEY`,
@@ -80,7 +80,7 @@ Volunteers use a public Docker Space; everything private lives in a private data
 
 First deploy: `hf auth login`, set `AR_SPACE_ID` and `AR_ANSWERS_DATASET`, run
 `python scripts/build_space.py --deploy`, then in the Space settings add the secrets `HF_TOKEN` (write access) and
-`ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` plus the variable `AR_GRADER_MODEL=gemini-3.5-flash`, and the variable
+`ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` plus the variable `AR_GRADER_MODEL=gemini-3.5-flash-lite`, and the variable
 `AR_ANSWERS_DATASET`. After that, `askright push-bank` updates the
 questions without redeploying.
 

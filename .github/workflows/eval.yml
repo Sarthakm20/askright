@@ -39,7 +39,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$GEMINI_API_KEY" ]; then echo "::warning::GEMINI_API_KEY not set; eval skipped"; exit 0; fi
-          [ -z "$ANTHROPIC_API_KEY" ] && export AR_GRADER_MODEL=gemini-3.5-flash
+          [ -z "$ANTHROPIC_API_KEY" ] && export AR_GRADER_MODEL=gemini-3.5-flash-lite
           askright eval --part all --strict
 
       - uses: actions/upload-artifact@v7
