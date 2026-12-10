@@ -168,3 +168,10 @@ def test_moving_the_judge_does_not_move_the_grader():
                           "print(c.GRADER_BASE_URL); print(c.GENERATOR_BASE_URL)"],
                          env=env, capture_output=True, text=True, check=True).stdout.split()
     assert out == ["https://generativelanguage.googleapis.com/v1beta/openai/"] * 2
+
+
+def test_skill_aliases_merge_near_duplicates():
+    from askright.mapper import canonical
+
+    assert canonical("Communication skills") == canonical("Stakeholder management") == "stakeholder communication"
+    assert canonical("Google Data Studio") == "looker studio" and canonical("Looker") == "looker"

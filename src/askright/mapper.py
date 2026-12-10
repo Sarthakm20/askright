@@ -27,7 +27,14 @@ def canonical(skill: str) -> str:
         "ms excel": "excel", "microsoft excel": "excel", "advanced excel": "excel",
         "power bi": "power bi", "powerbi": "power bi", "structured query language": "sql",
         "mysql": "sql", "postgresql": "sql", "statistics": "statistics", "statistical analysis": "statistics",
-        "python programming": "python", "pandas": "python",
+        "python programming": "python", "pandas": "python", "ms sql": "sql", "sql server": "sql",
+        "communication": "stakeholder communication", "communication skills": "stakeholder communication",
+        "communication and presentation": "stakeholder communication",
+        "stakeholder management": "stakeholder communication", "presentation skills": "stakeholder communication",
+        "google data studio": "looker studio", "data studio": "looker studio",
+        "analytical": "analytical thinking", "analytical skills": "analytical thinking",
+        "analytical and problem solving": "analytical thinking", "problem solving": "analytical thinking",
+        "data analysis techniques": "data analysis",
     }
     return aliases.get(s, s)
 
