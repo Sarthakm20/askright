@@ -26,7 +26,9 @@ ESCO)      dedupe                                 bias,       release           
 pip install -e ".[dev,app]"
 ```
 
-Credentials (only for the LLM steps; tests and the demo run without them):
+Credentials (only for the LLM steps; tests and the demo run without them): copy `.env.example` to `.env`
+(gitignored) and fill in the keys. It is set up for Gemini as generator and grader and a Groq model as the
+judge, both free tiers. Other options:
 
 - Generator and grader (Claude): `ant auth login`, or set `ANTHROPIC_API_KEY`.
 - Judge (a different model family, so no model approves its own output): a Google AI Studio key

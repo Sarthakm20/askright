@@ -1,5 +1,6 @@
 import os
 
+os.environ["AR_NO_DOTENV"] = "1"  # tests never read your .env or use real keys
 os.environ.setdefault("AR_LLM_MODE", "fake")
 os.environ.setdefault("AR_EMBEDDINGS", "fallback")  # fast, deterministic; no torch needed
 

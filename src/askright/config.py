@@ -6,6 +6,23 @@ import os
 from pathlib import Path
 
 ROOT = Path(os.environ.get("AR_ROOT", Path(__file__).resolve().parents[2]))
+
+
+def _load_dotenv(path: Path) -> None:
+    """Read KEY=value lines from .env (gitignored). Real environment variables win; blank values are skipped."""
+    if os.environ.get("AR_NO_DOTENV") or not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.removeprefix("export ").strip(), value.split(" #", 1)[0].strip().strip("'\"")
+        if value:
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv(ROOT / ".env")
 DATA = ROOT / "data"
 BANK = Path(os.environ.get("AR_BANK_DIR", ROOT / "bank"))
 EXAMPLE_BANK = ROOT / "bank" / "examples"   # made-up sample questions, safe to publish
