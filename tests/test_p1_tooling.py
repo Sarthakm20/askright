@@ -136,3 +136,22 @@ def test_real_bank_and_gold_are_gitignored():
 
     assert ignored("bank/data_analyst.jsonl") and ignored("gold/answers.jsonl")
     assert not ignored("bank/examples/data_analyst.jsonl")
+
+
+def test_providers_follow_the_model_name(monkeypatch):
+    from askright import llm
+
+    assert llm.model_family("claude-opus-5-5") == "anthropic"
+    assert llm.model_family("models/gemini-2.5-flash") == "google"
+    assert llm.model_family("gpt-5") == "openai" and llm.model_family("llama-3.3-70b") == "meta"
+    monkeypatch.setattr(config, "LLM_MODE", "live")
+    monkeypatch.setattr(config, "GRADER_MODEL", "gemini-2.5-flash")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key")
+    grader = llm.get_llm("grader")
+    assert isinstance(grader, llm.OpenAICompatLLM) and grader.family == "google"
+    monkeypatch.setattr(config, "GENERATOR_MODEL", "gemini-2.5-pro")
+    try:
+        llm.check_families(llm.get_llm("generator"), llm.get_llm("judge"))
+        raise AssertionError("a Gemini generator with a Gemini judge must be refused")
+    except llm.LLMError:
+        pass

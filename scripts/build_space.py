@@ -8,7 +8,8 @@ a Hugging Face login (`hf auth login`, or HF_TOKEN). The Space itself is public 
 it; the dataset repo with the bank and the answers is private.
 
 After the first deploy, add these in the Space's Settings → Variables and secrets:
-  secret   ANTHROPIC_API_KEY   (the grader)
+  secret   ANTHROPIC_API_KEY   (the grader), or instead: secret GEMINI_API_KEY + variable
+           AR_GRADER_MODEL=gemini-2.5-flash
   secret   HF_TOKEN            (write access, to read the bank and push answers)
   variable AR_ANSWERS_DATASET  (same value as here)
 """

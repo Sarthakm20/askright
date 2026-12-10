@@ -44,6 +44,13 @@ JUDGE_API_KEY_ENV = os.environ.get("AR_JUDGE_API_KEY_ENV", "GEMINI_API_KEY")
 BASELINE_MODEL = os.environ.get("AR_BASELINE_MODEL", JUDGE_MODEL)
 BASELINE_BASE_URL = os.environ.get("AR_BASELINE_BASE_URL", JUDGE_BASE_URL)
 BASELINE_API_KEY_ENV = os.environ.get("AR_BASELINE_API_KEY_ENV", JUDGE_API_KEY_ENV)
+# A generator or grader model whose name doesn't start with "claude" goes through an OpenAI-compatible
+# endpoint too, by default Gemini's: AR_GRADER_MODEL=gemini-2.5-flash is enough to grade with only a
+# Gemini key. The generator must still come from a different family than the judge.
+GENERATOR_BASE_URL = os.environ.get("AR_GENERATOR_BASE_URL", JUDGE_BASE_URL)
+GENERATOR_API_KEY_ENV = os.environ.get("AR_GENERATOR_API_KEY_ENV", "GEMINI_API_KEY")
+GRADER_BASE_URL = os.environ.get("AR_GRADER_BASE_URL", JUDGE_BASE_URL)
+GRADER_API_KEY_ENV = os.environ.get("AR_GRADER_API_KEY_ENV", "GEMINI_API_KEY")
 
 # "fake" makes every LLM call return canned output: used by tests and offline dry runs.
 LLM_MODE = os.environ.get("AR_LLM_MODE", "live")

@@ -1,7 +1,8 @@
 """LLM clients behind one small interface: ask for JSON that matches a Pydantic schema.
 
 - ClaudeLLM: generator and grader (Anthropic SDK, structured outputs).
-- OpenAICompatLLM: the judge, from a different model family (Gemini, OpenAI, Groq, Ollama...).
+- OpenAICompatLLM: the judge, from a different model family (Gemini, OpenAI, Groq, Ollama...);
+  also the generator or grader when their model isn't Claude.
 - FakeLLM: deterministic stand-in for tests and offline dry runs (AR_LLM_MODE=fake).
 
 Responses can be cached on disk by content hash, so CI re-judges only new or changed items.
@@ -91,16 +92,26 @@ class ClaudeLLM:
         return out
 
 
-class OpenAICompatLLM:
-    family = "openai-compatible"
+_FAMILIES = {"claude": "anthropic", "gemini": "google", "gemma": "google", "gpt": "openai", "o1": "openai",
+             "o3": "openai", "o4": "openai", "chatgpt": "openai", "llama": "meta", "mistral": "mistral",
+             "mixtral": "mistral", "qwen": "alibaba", "deepseek": "deepseek"}
 
+
+def model_family(model: str) -> str:
+    """The vendor that trained a model, from its name (e.g. models/gemini-2.5-flash -> google)."""
+    name = model.lower().rsplit("/", 1)[-1]
+    return next((fam for prefix, fam in _FAMILIES.items() if name.startswith(prefix)), name)
+
+
+class OpenAICompatLLM:
     def __init__(self, model: str, base_url: str, api_key_env: str):
         import openai
 
         key = os.environ.get(api_key_env)
         if not key:
-            raise LLMError(f"set {api_key_env} for the judge model ({model})")
+            raise LLMError(f"set {api_key_env} for {model}")
         self.model = model
+        self.family = model_family(model)
         self._client = openai.OpenAI(base_url=base_url, api_key=key)
 
     def structured(self, system: str, user: str, schema: type[T], cache: bool = True) -> T:
@@ -171,14 +182,20 @@ def get_llm(role: str) -> LLM:
     if config.LLM_MODE == "fake":
         return FakeLLM(family="fake-judge" if role == "judge" else "fake", model=f"fake-{role}")
     if role == "generator":
-        return ClaudeLLM(config.GENERATOR_MODEL)
+        return _model(config.GENERATOR_MODEL, config.GENERATOR_BASE_URL, config.GENERATOR_API_KEY_ENV)
     if role == "grader":
-        return ClaudeLLM(config.GRADER_MODEL)
+        return _model(config.GRADER_MODEL, config.GRADER_BASE_URL, config.GRADER_API_KEY_ENV)
     if role == "judge":
         return OpenAICompatLLM(config.JUDGE_MODEL, config.JUDGE_BASE_URL, config.JUDGE_API_KEY_ENV)
     if role == "baseline":
         return OpenAICompatLLM(config.BASELINE_MODEL, config.BASELINE_BASE_URL, config.BASELINE_API_KEY_ENV)
     raise ValueError(role)
+
+
+def _model(model: str, base_url: str, api_key_env: str) -> LLM:
+    if model_family(model) == "anthropic":
+        return ClaudeLLM(model)
+    return OpenAICompatLLM(model, base_url, api_key_env)
 
 
 def check_families(generator: LLM, judge: LLM) -> None:
