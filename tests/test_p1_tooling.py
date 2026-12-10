@@ -142,16 +142,29 @@ def test_providers_follow_the_model_name(monkeypatch):
     from askright import llm
 
     assert llm.model_family("claude-opus-5-5") == "anthropic"
-    assert llm.model_family("models/gemini-2.5-flash") == "google"
+    assert llm.model_family("models/gemini-3.5-flash") == "google"
     assert llm.model_family("gpt-5") == "openai" and llm.model_family("llama-3.3-70b") == "meta"
     monkeypatch.setattr(config, "LLM_MODE", "live")
-    monkeypatch.setattr(config, "GRADER_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(config, "GRADER_MODEL", "gemini-3.5-flash")
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key")
     grader = llm.get_llm("grader")
     assert isinstance(grader, llm.OpenAICompatLLM) and grader.family == "google"
-    monkeypatch.setattr(config, "GENERATOR_MODEL", "gemini-2.5-pro")
+    monkeypatch.setattr(config, "GENERATOR_MODEL", "gemini-3.5-flash")
     try:
         llm.check_families(llm.get_llm("generator"), llm.get_llm("judge"))
         raise AssertionError("a Gemini generator with a Gemini judge must be refused")
     except llm.LLMError:
         pass
+
+
+def test_moving_the_judge_does_not_move_the_grader():
+    """Regression: a Groq judge once made the grader send the Gemini key to Groq (401)."""
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "AR_NO_DOTENV": "1", "AR_JUDGE_BASE_URL": "https://api.groq.com/openai/v1"}
+    out = subprocess.run([sys.executable, "-c", "from askright import config as c; "
+                          "print(c.GRADER_BASE_URL); print(c.GENERATOR_BASE_URL)"],
+                         env=env, capture_output=True, text=True, check=True).stdout.split()
+    assert out == ["https://generativelanguage.googleapis.com/v1beta/openai/"] * 2

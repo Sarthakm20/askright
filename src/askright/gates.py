@@ -23,7 +23,7 @@ from askright.schema import AnswerPair, JudgeVerdict, Question, SkillMapRow
 ALL_GATES = ("schema", "dedupe", "bias", "judge", "answerability")
 MECHANICAL_GATES = ("schema", "dedupe", "bias")
 JUDGE_PROMPT = "judge_v1"
-ANSWERABILITY_PROMPT = "answerability_v1"
+ANSWERABILITY_PROMPT = "answerability_v2"
 
 # Terms that should not appear in a skills question. A hit is a flag for a person, not proof of bias.
 BIAS_TERMS = {
@@ -175,10 +175,13 @@ def run_gates(
         if "answerability" in enabled and judge is not None and grader is not None and r.status != "rejected":
             r.answerability = answerability(judge, grader, q)
             if not r.answerability["ok"]:
-                r.review(
-                    f"answerability: strong={r.answerability['strong']} weak={r.answerability['weak']}"
-                    " (a strong answer scored low may mean a wrong key)"
-                )
+                a = r.answerability
+                why = []
+                if a["strong"] < config.ANSWERABILITY_STRONG_MIN:
+                    why.append("strong answer scored low: the key may be wrong or too narrow")
+                if a["weak"] > config.ANSWERABILITY_WEAK_MAX:
+                    why.append("weak answer scored high: the rubric may be too lenient")
+                r.review(f"answerability: strong={a['strong']} weak={a['weak']} ({'; '.join(why)})")
     return list(results.values())
 
 

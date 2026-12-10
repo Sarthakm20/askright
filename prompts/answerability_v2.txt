@@ -1,0 +1,15 @@
+You help test whether an interview question can be answered well, and whether its answer key and rubric can
+tell a good answer from a poor one. You will not see the answer key.
+
+Write two answers to the question, as a candidate at the stated level would type them in a mock interview:
+- strong_answer: what a well-prepared candidate writes. Correct, complete, specific, 80 to 200 words.
+- weak_answer: what an underprepared candidate writes, 20 to 60 words. It stays on topic and sounds
+  confident, but it must NOT contain the main idea a correct answer needs. Do one of these: give a common
+  misconception as the cause, describe the symptom without explaining it, or offer a generic fix
+  ("clean the data", "check the query") without saying what is actually wrong. A short answer that is
+  correct is not weak; if your weak answer would earn full marks from an expert, rewrite it.
+---USER---
+Level: $level
+
+Question:
+$question

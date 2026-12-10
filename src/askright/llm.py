@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol, TypeVar
@@ -98,12 +99,15 @@ _FAMILIES = {"claude": "anthropic", "gemini": "google", "gemma": "google", "gpt"
 
 
 def model_family(model: str) -> str:
-    """The vendor that trained a model, from its name (e.g. models/gemini-2.5-flash -> google)."""
+    """The vendor that trained a model, from its name (e.g. models/gemini-3.5-flash -> google)."""
     name = model.lower().rsplit("/", 1)[-1]
     return next((fam for prefix, fam in _FAMILIES.items() if name.startswith(prefix)), name)
 
 
 class OpenAICompatLLM:
+    # Free tiers allow a few requests a minute; wait it out rather than fail the run.
+    RATE_LIMIT_WAITS = (10, 20, 40, 60, 60, 60)
+
     def __init__(self, model: str, base_url: str, api_key_env: str):
         import openai
 
@@ -114,14 +118,28 @@ class OpenAICompatLLM:
         self.family = model_family(model)
         self._client = openai.OpenAI(base_url=base_url, api_key=key)
 
+    def _parse_with_backoff(self, system: str, user: str, schema: type[T]):
+        import time
+
+        import openai
+
+        for wait in (*self.RATE_LIMIT_WAITS, None):
+            try:
+                return self._client.chat.completions.parse(
+                    model=self.model,
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                    response_format=schema,
+                )
+            except (openai.RateLimitError, openai.InternalServerError) as e:
+                if wait is None:
+                    raise LLMError(f"{self.model}: still rate-limited or overloaded after retries ({e})") from e
+                print(f"  {self.model}: {type(e).__name__}, waiting {wait}s", file=sys.stderr, flush=True)
+                time.sleep(wait)
+
     def structured(self, system: str, user: str, schema: type[T], cache: bool = True) -> T:
         if cache and (hit := _cache.get(self.model, system, user, schema)) is not None:
             return hit
-        completion = self._client.chat.completions.parse(
-            model=self.model,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            response_format=schema,
-        )
+        completion = self._parse_with_backoff(system, user, schema)
         msg = completion.choices[0].message
         if msg.refusal or msg.parsed is None:
             raise LLMError(f"{self.model} returned no parseable output: {msg.refusal or msg.content!r}")
