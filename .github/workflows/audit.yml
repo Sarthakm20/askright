@@ -1,0 +1,40 @@
+name: weekly-audit
+
+# A random 10% of approved questions, opened as an issue checklist. Never blocks a merge.
+on:
+  schedule:
+    - cron: "30 3 * * 1"       # Mondays, 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[deploy]"
+      - name: Pull the private bank and gold set (if set up)
+        if: ${{ vars.AR_ANSWERS_DATASET != '' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AR_ANSWERS_DATASET: ${{ vars.AR_ANSWERS_DATASET }}
+        run: askright pull-bank
+      - name: Pull demo reports (if the hosted demo is set up)
+        if: ${{ vars.AR_ANSWERS_DATASET != '' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AR_ANSWERS_DATASET: ${{ vars.AR_ANSWERS_DATASET }}
+        run: askright pull-answers
+      # ids only: the issue is public. Run `askright audit` locally for the text and keys.
+      - run: askright audit --ids-only --out reports/audit.md
+      - name: Open the audit issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create --title "Weekly audit $(date +%G-W%V)" --body-file reports/audit.md

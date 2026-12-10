@@ -1,0 +1,2 @@
+# Question ids that must not be served, one per line. Add the GitHub issue after a '#'.
+# The demo re-reads this file every 5 minutes; the fix still goes through every gate.

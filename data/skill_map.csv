@@ -1,0 +1,16 @@
+row,role,skill,skill_label,standard_name,level,subtopics,status
+1,data_analyst,sql,SQL,SQL (ESCO: SQL; O*NET tech skill: Structured query language SQL),beginner,select_filter;sorting_limits;aggregation_group_by;basic_joins;null_handling,draft
+2,data_analyst,sql,SQL,SQL (ESCO: SQL; O*NET tech skill: Structured query language SQL),intermediate,joins;subqueries_ctes;window_functions;data_quality_checks;date_handling,draft
+3,data_analyst,sql,SQL,SQL (ESCO: SQL; O*NET tech skill: Structured query language SQL),advanced,query_performance;complex_windows;data_modeling;incremental_loads;debugging_metrics,draft
+4,data_analyst,spreadsheets,Excel / spreadsheets,use spreadsheets software (ESCO),beginner,formulas_references;lookups;sorting_filtering;pivot_tables;data_cleaning,draft
+5,data_analyst,spreadsheets,Excel / spreadsheets,use spreadsheets software (ESCO),intermediate,advanced_lookups;pivot_analysis;conditional_logic;data_validation;charts,draft
+6,data_analyst,spreadsheets,Excel / spreadsheets,use spreadsheets software (ESCO),advanced,dynamic_arrays;power_query;model_building;scenario_analysis;auditing_errors,draft
+7,data_analyst,statistics,Statistics,statistics (ESCO),beginner,descriptive_stats;distributions;sampling;correlation;percentages_rates,draft
+8,data_analyst,statistics,Statistics,statistics (ESCO),intermediate,hypothesis_testing;confidence_intervals;ab_testing;regression_basics;outliers,draft
+9,data_analyst,statistics,Statistics,statistics (ESCO),advanced,experiment_design;causal_inference;multiple_testing;regression_diagnostics;bayesian_basics,draft
+10,data_analyst,data_visualization,Data visualisation and dashboards,present data visually (ESCO),beginner,chart_choice;labels_scales;dashboard_basics;misleading_charts;tables_vs_charts,draft
+11,data_analyst,data_visualization,Data visualisation and dashboards,present data visually (ESCO),intermediate,dashboard_design;kpi_definition;storytelling;filters_interactivity;bi_tools,draft
+12,data_analyst,data_visualization,Data visualisation and dashboards,present data visually (ESCO),advanced,metric_design;executive_communication;dashboard_performance;visual_perception;self_serve_analytics,draft
+13,data_analyst,python,Python for data analysis (pandas),Python (ESCO: Python computer programming),beginner,data_types;pandas_loading;filtering_selecting;basic_cleaning;groupby,draft
+14,data_analyst,python,Python for data analysis (pandas),Python (ESCO: Python computer programming),intermediate,merges;reshaping;missing_data;datetime;vectorisation,draft
+15,data_analyst,python,Python for data analysis (pandas),Python (ESCO: Python computer programming),advanced,performance;pipelines_testing;large_data;automation;reproducibility,draft

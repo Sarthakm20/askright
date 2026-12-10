@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # gates compare the bank with the base branch
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      # gate 1: static checks
+      - name: Lint
+        run: ruff check src tests app scripts
+      - name: Unit tests
+        run: pytest -q
+
+      # gates 2-3 on the public example questions. The real bank holds answer keys, so it lives in the
+      # private dataset repo and is gated locally (`askright gates --strict`) before `askright push-bank`.
+      - name: Question gates (example bank)
+        id: gates
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AR_BANK_DIR: bank/examples
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ] && [ -n "$GEMINI_API_KEY" ]; then
+            askright gates --strict
+          else
+            echo "::warning::LLM keys not set; running mechanical gates only"
+            askright gates --no-llm --strict
+          fi
+
+      - name: Post gate results on the PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file reports/gates.md \
+            --edit-last --create-if-none || true

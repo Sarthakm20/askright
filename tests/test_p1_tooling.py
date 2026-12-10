@@ -1,0 +1,138 @@
+import csv
+import json
+
+import numpy as np
+
+from askright import compare, config, hosted, ops, report, synthetic
+from askright.llm import FakeLLM
+from askright.schema import Grade, SyntheticAnswers
+
+
+def test_synthetic_run_and_check(make_question):
+    q = make_question(1)
+    writer = FakeLLM(lambda s, u, schema: SyntheticAnswers(weak="w", average="a", strong="s"), family="judge")
+    scores = {"w": 4, "a": 3, "s": 2}   # a broken key: strong scored low, weak high, out of order
+
+    def grade(system, user, schema):
+        text = user.split("<answer>")[1].split("</answer>")[0].strip()
+        return Grade(score=scores[text], essentials_hit=[True], method="key_method", confidence=0.9, rationale="")
+
+    rows = synthetic.run(writer, FakeLLM(grade), [q], done=set())
+    assert [r["persona"] for r in rows] == ["weak", "average", "strong"]
+    assert all(r["source"] == "synthetic" for r in rows)
+    assert synthetic.run(writer, FakeLLM(grade), [q], done={q.id}) == []
+    (c,) = synthetic.check(rows)
+    flags = " ".join(c.flags)
+    assert "check the key" in flags and "too lenient" in flags and "out of order" in flags
+
+
+def test_compare_sheet_is_blind_and_scores(tmp_path):
+    items = []
+    for cell in range(15):
+        for src, base in (("A", 3), ("B", 3.5), ("C", 4.5)):
+            for k in range(2):
+                items.append({"source": src, "skill": f"s{cell % 5}", "level": ["beginner", "intermediate",
+                              "advanced"][cell // 5], "question": f"{src}{cell}-{k}", "base": base})
+    sheet, key_path = compare.build_sheet(items, tmp_path)
+    header = next(csv.reader(open(sheet, encoding="utf-8")))
+    assert "source" not in header and header[:2] == ["blind_id", "skill"]
+    key = json.loads(key_path.read_text())
+
+    rng = np.random.default_rng(0)
+    filled = []
+    for rater in range(2):
+        path = tmp_path / f"rater{rater}.csv"
+        with open(sheet, encoding="utf-8") as f, open(path, "w", newline="", encoding="utf-8") as g:
+            rows = list(csv.DictReader(f))
+            w = csv.DictWriter(g, fieldnames=rows[0].keys())
+            w.writeheader()
+            for r in rows:
+                base = key[r["blind_id"]]["base"]
+                for c in compare.CRITERIA:
+                    r[c] = int(np.clip(round(base + rng.normal(0, 0.4)), 1, 5))
+                w.writerow(r)
+        filled.append(path)
+    res = compare.score(filled, key)
+    assert res["n_rated"] == 90 and res["by_source"]["C"]["n"] == 30
+    assert res["differences"]["correctness: C-A"]["conclusive"]
+    assert res["met"] is True and "rater_agreement_qwk" in res
+
+
+def test_audit_sample_is_weekly_and_ten_percent(make_question):
+    qs = [make_question(i, status="approved") for i in range(40)] + [make_question(50, status="draft")]
+    a = ops.audit_sample(qs, 0.10, "2026-W50")
+    assert len(a) == 4 and all(q.status == "approved" for q in a)
+    assert a == ops.audit_sample(qs, 0.10, "2026-W50")
+    assert ops.audit_sample([], 0.1, "2026-W50") == []
+
+
+def test_report_issues_dry_run_and_dedupe(tmp_path, make_question):
+    q = make_question(1)
+    reports = [{"question_id": q.id, "reason": "the key is wrong", "candidate_id": "c-1", "ts": "2026-12-10T10:00"}]
+    filed = tmp_path / "filed.json"
+    assert ops.file_issues(reports, {q.id: q}, filed, dry_run=True) == [f"[question report] {q.id}"]
+    assert not filed.exists()
+    filed.write_text(json.dumps([ops.report_key(reports[0])]))
+    assert ops.pending_reports(reports, filed) == []
+    body = ops.issue_body(reports[0], q)
+    assert "the key is wrong" in body and "askright disable" in body
+
+
+def test_report_with_no_evidence_says_not_measured(tmp_path, seed_questions, skill_map):
+    md = report.build(seed_questions, skill_map, reports=tmp_path, checks=tmp_path)
+    assert md.count("**not measured**") >= 8 and "**met**" not in md
+
+
+def test_report_reads_evidence(tmp_path, make_question, skill_map):
+    q = make_question(1)
+    changed = make_question(2, answer_key={**q.answer_key.model_dump(), "essential": ["edited by a person"]})
+    for x in (q, changed):
+        x.answer_key_checked_by = "me"
+        x.provenance.original_key_hash = q.key_hash()
+    sim = {"n": 30, "k": 8, "adaptive": {"spearman": 0.6, "ci95": [0.3, 0.8]},
+           "fixed": {"spearman": 0.5, "ci95": [0.2, 0.7]}}
+    (tmp_path / "simulation.json").write_text(json.dumps(sim))
+    with open(tmp_path / "extraction_check.csv", "w", newline="", encoding="utf-8") as f:
+        f.write("jd_id,skill,supported\n" + "jd1,sql,yes\n" * 19 + "jd1,cooking,no\n")
+    md = report.build([q, changed], skill_map, reports=tmp_path, checks=tmp_path)
+    assert "1/2 = 50%" in md                                   # one of two keys changed → missed
+    assert "| Answer keys are right |" in md and "**missed**" in md
+    assert "19/20 = 95%" in md and "adaptive ρ=0.6" in md
+
+
+def test_local_mode_paths():
+    assert not hosted.enabled()
+    assert hosted.answer_paths() == (config.ANSWERS_JSONL, config.USER_REPORTS_JSONL)
+    assert hosted.scheduler() is None
+
+
+def test_space_build_ships_no_questions_or_answers(monkeypatch, tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_space", config.ROOT / "scripts" / "build_space.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "OUT", tmp_path / "space")
+    out = mod.build()
+    assert (out / "Dockerfile").exists() and "sdk: docker" in (out / "README.md").read_text(encoding="utf-8")
+    assert (out / "app" / "streamlit_app.py").exists() and (out / "src" / "askright" / "hosted.py").exists()
+    assert not list(out.rglob("*.jsonl")) and not (out / "bank").exists() and not (out / "gold").exists()
+
+
+def test_public_outputs_never_show_question_text_or_keys(tmp_path, make_question):
+    q = make_question(1, status="approved")
+    md = ops.audit_markdown([q], [{"question_id": q.id, "reason": "secret hint", "ts": "2999-01-01"}],
+                            tmp_path / "none.txt", "2026-W50", ids_only=True)
+    assert q.id in md
+    assert q.question not in md and q.answer_key.essential[0] not in md and "secret hint" not in md
+    assert q.question not in ops.issue_body({"question_id": q.id, "reason": "x"}, q)
+
+
+def test_real_bank_and_gold_are_gitignored():
+    import subprocess
+
+    def ignored(path):
+        return subprocess.run(["git", "check-ignore", "-q", path], cwd=config.ROOT).returncode == 0
+
+    assert ignored("bank/data_analyst.jsonl") and ignored("gold/answers.jsonl")
+    assert not ignored("bank/examples/data_analyst.jsonl")

@@ -1,0 +1,13 @@
+You extract the skills a job description asks for, for the role of $role.
+
+For each skill:
+- skill: a short, standard name ("SQL", "Excel", "statistics", "Power BI", "stakeholder communication"). One skill per item; split lists like "SQL/Python" into two.
+- evidence: the exact sentence or bullet from the job description that mentions it, copied word for word.
+- requirement: "required" if the JD says must-have, mandatory, required, or lists it under requirements; "preferred" if nice-to-have, preferred, plus, or bonus; "unclear" otherwise.
+
+Only list skills the text actually asks for. Do not add skills the role usually needs but this JD does not mention. Skip perks, benefits and company descriptions.
+---USER---
+Job description:
+<jd>
+$jd
+</jd>

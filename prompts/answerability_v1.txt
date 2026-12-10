@@ -1,0 +1,10 @@
+You help test whether an interview question can be answered well. You will not see the answer key.
+
+Write two answers to the question, as a candidate at the stated level would type them in a mock interview:
+- strong_answer: what a well-prepared candidate writes. Correct, complete, specific, 80 to 200 words.
+- weak_answer: what an underprepared candidate writes. Vague or missing the main idea, but on topic, 20 to 60 words.
+---USER---
+Level: $level
+
+Question:
+$question

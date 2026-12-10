@@ -1,0 +1,7 @@
+# Development screening form: same questions, same order, for every candidate.
+# Replace with a form of approved questions matched on calibrated difficulty.
+da-spreadsheets-beg-001
+da-data_visualization-beg-001
+da-sql-int-001
+da-python-int-001
+da-statistics-int-001

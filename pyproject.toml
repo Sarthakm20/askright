@@ -1,0 +1,38 @@
+[project]
+name = "askright"
+version = "0.1.0"
+description = "Map a role to skills and levels, generate interview questions with scoring guides, gate them in CI, and serve them in a mock interview."
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "numpy>=1.26",
+    "anthropic>=0.70",   # generator + grader (one model family)
+    "openai>=1.60",      # judge (a different model family, any OpenAI-compatible endpoint)
+]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.35", "huggingface_hub>=0.30"]
+embeddings = ["sentence-transformers>=3.0"]
+deploy = ["huggingface_hub>=0.30"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+askright = "askright.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,207 @@
+"""LLM clients behind one small interface: ask for JSON that matches a Pydantic schema.
+
+- ClaudeLLM: generator and grader (Anthropic SDK, structured outputs).
+- OpenAICompatLLM: the judge, from a different model family (Gemini, OpenAI, Groq, Ollama...).
+- FakeLLM: deterministic stand-in for tests and offline dry runs (AR_LLM_MODE=fake).
+
+Responses can be cached on disk by content hash, so CI re-judges only new or changed items.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol, TypeVar
+
+from pydantic import BaseModel
+
+from askright import config
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+class LLM(Protocol):
+    model: str
+    family: str
+
+    def structured(self, system: str, user: str, schema: type[T], cache: bool = True) -> T: ...
+
+
+class _DiskCache:
+    def __init__(self, root: Path):
+        self.root = root
+
+    def _path(self, model: str, system: str, user: str, schema: type[BaseModel]) -> Path:
+        h = hashlib.sha256("\x1f".join([model, schema.__name__, system, user]).encode()).hexdigest()
+        return self.root / model.replace("/", "_") / f"{h[:24]}.json"
+
+    def get(self, model, system, user, schema):
+        p = self._path(model, system, user, schema)
+        if p.exists():
+            return schema.model_validate_json(p.read_text(encoding="utf-8"))
+        return None
+
+    def put(self, model, system, user, schema, value: BaseModel) -> None:
+        p = self._path(model, system, user, schema)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(value.model_dump_json(), encoding="utf-8")
+
+
+_cache = _DiskCache(config.CACHE / "llm")
+
+
+class ClaudeLLM:
+    family = "anthropic"
+
+    def __init__(self, model: str):
+        import anthropic
+
+        self.model = model
+        self._client = anthropic.Anthropic()  # ANTHROPIC_API_KEY or an `ant auth login` profile
+
+    def structured(self, system: str, user: str, schema: type[T], cache: bool = True) -> T:
+        if cache and (hit := _cache.get(self.model, system, user, schema)) is not None:
+            return hit
+        # Server-side fallback: if the model declines, the API retries on a fallback model.
+        response = self._client.beta.messages.parse(
+            model=self.model,
+            max_tokens=16000,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_format=schema,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if response.stop_reason == "refusal":
+            raise LLMError(f"{self.model} declined the request")
+        if response.stop_reason == "max_tokens":
+            raise LLMError(f"{self.model} hit max_tokens; output was cut off")
+        out = response.parsed_output
+        if out is None:
+            raise LLMError(f"{self.model} returned no parseable output")
+        if cache:
+            _cache.put(self.model, system, user, schema, out)
+        return out
+
+
+class OpenAICompatLLM:
+    family = "openai-compatible"
+
+    def __init__(self, model: str, base_url: str, api_key_env: str):
+        import openai
+
+        key = os.environ.get(api_key_env)
+        if not key:
+            raise LLMError(f"set {api_key_env} for the judge model ({model})")
+        self.model = model
+        self._client = openai.OpenAI(base_url=base_url, api_key=key)
+
+    def structured(self, system: str, user: str, schema: type[T], cache: bool = True) -> T:
+        if cache and (hit := _cache.get(self.model, system, user, schema)) is not None:
+            return hit
+        completion = self._client.chat.completions.parse(
+            model=self.model,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            response_format=schema,
+        )
+        msg = completion.choices[0].message
+        if msg.refusal or msg.parsed is None:
+            raise LLMError(f"{self.model} returned no parseable output: {msg.refusal or msg.content!r}")
+        if cache:
+            _cache.put(self.model, system, user, schema, msg.parsed)
+        return msg.parsed
+
+
+Responder = Callable[[str, str, type[BaseModel]], BaseModel]
+
+
+class FakeLLM:
+    """Returns whatever `responder(system, user, schema)` builds. Records every call."""
+
+    def __init__(self, responder: Responder | None = None, family: str = "fake", model: str = "fake"):
+        self.responder = responder or default_fake_responder
+        self.family = family
+        self.model = model
+        self.calls: list[tuple[str, str, str]] = []
+
+    def structured(self, system: str, user: str, schema: type[T], cache: bool = True) -> T:
+        self.calls.append((system, user, schema.__name__))
+        out = self.responder(system, user, schema)
+        return schema.model_validate(out.model_dump() if isinstance(out, BaseModel) else out)
+
+
+def default_fake_responder(system: str, user: str, schema: type[BaseModel]) -> BaseModel:
+    """Plausible canned output so the whole pipeline can run offline."""
+    from askright import schema as s
+
+    if schema is s.JudgeVerdict:
+        return s.JudgeVerdict(
+            correctness=4, clarity=4, level_fit=4, key_accuracy=4,
+            bias_flag=False, bias_reason="", notes="fake judge",
+        )
+    if schema is s.AnswerPair:
+        return s.AnswerPair(strong_answer="A complete, correct answer.", weak_answer="I am not sure.")
+    if schema is s.Grade:
+        weak = "not sure" in user.lower() or len(user) < 50
+        return s.Grade(
+            score=1 if weak else 4, essentials_hit=[not weak], method="no_attempt" if weak else "key_method",
+            confidence=0.9, rationale="fake grader",
+        )
+    if schema is s.SyntheticAnswers:
+        return s.SyntheticAnswers(weak="I am not sure.", average="Partly right answer with one idea.",
+                                  strong="A complete, correct answer covering every essential idea.")
+    if schema is s.BaselineBatch:
+        return s.BaselineBatch(questions=["What is a JOIN in SQL?", "Explain GROUP BY with an example."])
+    if schema is s.SkillExtraction:
+        return s.SkillExtraction(skills=[])
+    if schema is s.QuestionBatch:
+        return s.QuestionBatch(questions=[])
+    raise LLMError(f"no fake response for {schema.__name__}")
+
+
+def get_llm(role: str) -> LLM:
+    """role: 'generator', 'grader', 'judge' or 'baseline' (comparison source A)."""
+    if config.LLM_MODE == "fake":
+        return FakeLLM(family="fake-judge" if role == "judge" else "fake", model=f"fake-{role}")
+    if role == "generator":
+        return ClaudeLLM(config.GENERATOR_MODEL)
+    if role == "grader":
+        return ClaudeLLM(config.GRADER_MODEL)
+    if role == "judge":
+        return OpenAICompatLLM(config.JUDGE_MODEL, config.JUDGE_BASE_URL, config.JUDGE_API_KEY_ENV)
+    if role == "baseline":
+        return OpenAICompatLLM(config.BASELINE_MODEL, config.BASELINE_BASE_URL, config.BASELINE_API_KEY_ENV)
+    raise ValueError(role)
+
+
+def check_families(generator: LLM, judge: LLM) -> None:
+    if generator.family == judge.family:
+        raise LLMError(
+            f"judge ({judge.model}) must come from a different model family than the generator "
+            f"({generator.model}); both are {generator.family}"
+        )
+
+
+def render(template_name: str, **values) -> str:
+    """Load prompts/<name>.txt and fill $placeholders. Missing values raise KeyError."""
+    from string import Template
+
+    text = (config.PROMPTS / f"{template_name}.txt").read_text(encoding="utf-8")
+    return Template(text).substitute(
+        {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=2) for k, v in values.items()}
+    )
+
+
+def split_prompt(rendered: str) -> tuple[str, str]:
+    """Prompt files hold a system part and a user part separated by a line '---USER---'."""
+    system, _, user = rendered.partition("\n---USER---\n")
+    if not user:
+        raise ValueError("prompt file must contain a '---USER---' separator line")
+    return system.strip(), user.strip()

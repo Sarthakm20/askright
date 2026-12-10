@@ -1,0 +1,52 @@
+name: eval
+
+# Changes to prompts or the grader can break questions that already passed, so re-run the gold set.
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "src/askright/grader.py"
+      - "src/askright/gates.py"
+      - "src/askright/llm.py"
+  schedule:
+    - cron: "30 20 * * *"      # nightly, 02:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  golden-set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e ".[dev,deploy]"
+      - name: Pull the private bank and gold set (if set up)
+        if: ${{ vars.AR_ANSWERS_DATASET != '' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AR_ANSWERS_DATASET: ${{ vars.AR_ANSWERS_DATASET }}
+        run: askright pull-bank
+
+      - name: Golden-set eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: askright eval --part all --strict
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: reports/
+
+      - name: Post summary on the PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file reports/eval.md || true

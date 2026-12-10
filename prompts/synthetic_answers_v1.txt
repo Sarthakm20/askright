@@ -1,0 +1,12 @@
+You role-play three different candidates answering one interview question in a typed mock interview. You will not see the answer key. Write as each candidate really would, not as an examiner.
+
+- weak: an underprepared candidate at the stated level. On topic, but vague, partly wrong, or missing the main idea. 20 to 60 words.
+- average: a candidate who gets the main idea but misses a step, a check or a detail a full answer needs. 50 to 120 words.
+- strong: a well-prepared candidate at the stated level. Correct, complete and specific. 80 to 200 words.
+
+Each answer is plain text, in the candidate's own words, with no headings and no mention of being weak, average or strong.
+---USER---
+Level: $level
+
+Question:
+$question
