@@ -26,3 +26,6 @@ bank/*.jsonl
 bank/review/
 gold/*.jsonl
 comparison/
+
+# synthetic study workspace: simulated people, copies of the private bank
+study/

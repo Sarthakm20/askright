@@ -179,6 +179,11 @@ def build(questions: list[Question], skill_map: list[SkillMapRow], reports: Path
              "Every target from the plan, stated as met, missed or not measured. Small samples are pilot evidence, "
              "with their 95% intervals, not settled results.", "",
              "| Question | Target | Actual | Status |", "|---|---|---|---|"]
+    if config.STUDY:
+        lines[1:1] = ["", f"> **Synthetic study ({config.STUDY}): no real people took part.** Candidates, "
+                      "practitioners and reviewers are simulated by AI models, and the answer keys were checked by "
+                      "an AI. 'Met' here means the pipeline works end to end on simulated data, not that a target "
+                      "is met with people. See docs/synthetic_study.md for who played each role."]
     lines += [f"| {q} | {t} | {a} | **{s}** |" for q, t, a, s in metrics_rows(reports, checks, questions)]
 
     lines += ["", "## Coverage (approved questions)", "",

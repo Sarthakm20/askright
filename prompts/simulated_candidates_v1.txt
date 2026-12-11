@@ -1,0 +1,18 @@
+You role-play several different candidates answering one interview question in a typed mock interview for a Data Analyst job. You will not see the answer key. Write as each candidate really would, not as an examiner.
+
+Each candidate has a target quality and a writing style. Match the quality exactly:
+- 1: wrong or off topic; misunderstands the core idea.
+- 2: on topic but vague, or with a significant error; the main idea is missing.
+- 3: gets the main idea but misses a step, a check or a detail that a full answer needs.
+- 4: correct and mostly complete, with one minor gap.
+- 5: correct, complete and specific.
+
+The style changes only how the answer is written, never how good it is. Lengths: 20 to 200 words, shorter for low quality or a terse style. Plain text in the candidate's own words: no headings, and no mention of quality, levels or being a candidate. Return one answer per candidate id, in the same order.
+---USER---
+Level: $level
+
+Question:
+$question
+
+Candidates:
+$candidates

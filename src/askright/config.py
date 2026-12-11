@@ -24,22 +24,26 @@ def _load_dotenv(path: Path) -> None:
 
 _load_dotenv(ROOT / ".env")
 DATA = ROOT / "data"
-BANK = Path(os.environ.get("AR_BANK_DIR", ROOT / "bank"))
+# AR_STUDY=synthetic runs everything in study/synthetic/: a copy of the bank, its own gold files, answers and
+# reports, with simulated people instead of real ones. Real metrics never read from there.
+STUDY = os.environ.get("AR_STUDY", "").strip()
+WORK = ROOT / "study" / STUDY if STUDY else ROOT
+BANK = Path(os.environ.get("AR_BANK_DIR", WORK / "bank"))
 EXAMPLE_BANK = ROOT / "bank" / "examples"   # made-up sample questions, safe to publish
 PROMPTS = ROOT / "prompts"
-GOLD = ROOT / "gold"
-REPORTS = ROOT / "reports"
+GOLD = WORK / "gold"
+REPORTS = WORK / "reports"
 CACHE = ROOT / ".cache"
 
 SKILL_MAP_CSV = DATA / "skill_map.csv"
 DISABLED_TXT = BANK / "disabled.txt"
 SEED_BANK = DATA / "seed_questions.jsonl"
-ANSWERS_DIR = DATA / "answers"
+ANSWERS_DIR = (WORK / "answers") if STUDY else DATA / "answers"
 ANSWERS_JSONL = ANSWERS_DIR / "answers.jsonl"
 USER_REPORTS_JSONL = ANSWERS_DIR / "question_reports.jsonl"
 SYNTHETIC_JSONL = ANSWERS_DIR / "synthetic.jsonl"
-COMPARISON = ROOT / "comparison"
-CHECKS = DATA / "checks"
+COMPARISON = WORK / "comparison"
+CHECKS = (WORK / "checks") if STUDY else DATA / "checks"
 
 # Hosted demo: answers and reports are pushed to this private Hugging Face dataset repo,
 # because a Space's disk is wiped on restart. The disabled list is read from it too.
@@ -101,6 +105,8 @@ KAPPA_SLICE_MIN = 0.60
 # Calibration.
 PASS_SCORE = 4              # rubric score counted as "passed" for difficulty p
 CALIBRATION_MIN_ANSWERS = 30
+# answer sources that count in calibration and simulation; simulated ones only inside a study
+COUNTED_SOURCES = ("real", "simulated") if STUDY else ("real",)
 P_RANGE = (0.3, 0.8)
 R_MIN = 0.2
 

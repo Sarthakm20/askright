@@ -146,6 +146,8 @@ class OpenAICompatLLM:
                 )
             except (openai.RateLimitError, openai.InternalServerError) as e:
                 body = getattr(getattr(e, "response", None), "text", "") or ""
+                if "Request too large" in body:   # bigger than the per-minute limit itself: waiting never helps
+                    raise LLMError(f"{self.model}: request is over the per-minute limit. {body[:200]}") from e
                 told = retry_after_seconds(body)
                 if told is not None and told > MAX_RATE_LIMIT_WAIT:   # e.g. a daily cap that resets tomorrow
                     raise LLMError(f"{self.model}: limit reached, resets in {told / 3600:.1f} h. {body[:300]}") from e

@@ -20,7 +20,7 @@ def test_judge_grader_answerability_extract_render():
     kw = dict(role="data analyst", skill="sql", level="beginner", type="concept", demands="concept",
               question="Q?", answer_key={"essential": ["x"]}, rubric={"1": "a"})
     assert "planted" not in split_prompt(render("judge_v1", **kw))[0]
-    s, u = split_prompt(render("grader_v1", level="beginner", question="Q?", essential=["x"],
+    s, u = split_prompt(render("grader_v2", level="beginner", question="Q?", essential=["x"],
                                accepted_methods=[], bonus=[], rubric={"1": "a"}, answer="costs $5"))
     assert "Credit any valid method" in s and "costs $5" in u
     split_prompt(render("answerability_v2", level="beginner", question="Q?"))

@@ -234,3 +234,36 @@ def test_stress_sheet_keeps_only_scored_rows(tmp_path, make_question):
     kept, s = review.apply_stress_sheet(sheet, qs)
     assert [r["id"] for r in kept] == ["s-1"] and kept[0]["gold"] == 5.0
     assert (s["kept"], s["unscored"], s["dropped"], len(s["problems"])) == (1, 1, 1, 2)
+
+
+def test_study_mode_never_points_at_real_folders():
+    import subprocess
+    import sys
+
+    code = ("from askright import config; print('|'.join(map(str, [config.BANK, config.GOLD, config.REPORTS, "
+            "config.ANSWERS_DIR, config.CHECKS, config.COUNTED_SOURCES])))")
+    env = {**__import__("os").environ, "AR_STUDY": "synthetic", "AR_NO_DOTENV": "1"}
+    env.pop("AR_BANK_DIR", None)
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout
+    *paths, sources = out.strip().split("|")
+    assert all("study" in p and "synthetic" in p for p in paths)
+    assert "simulated" in sources
+
+    from askright import config
+    assert config.COUNTED_SOURCES == ("real",)   # outside a study, simulated answers never count
+
+
+def test_grader_score_cap_by_missing_essentials():
+    from askright.grader import cap_by_essentials, score_cap
+    from askright.schema import Grade
+
+    assert score_cap([True, True, True]) == 5
+    assert score_cap([True, False, True]) == 3
+    assert score_cap([True, False]) == 3
+    assert score_cap([False, False, True]) == 2
+    assert score_cap([False]) == 2
+    g = Grade(score=4, essentials_hit=[True, False, True], method="key_method", confidence=0.9, rationale="ok")
+    assert cap_by_essentials(g, 3).score == 3 and "capped 4->3" in cap_by_essentials(g, 3).rationale
+    assert cap_by_essentials(g, 4).score == 4           # model miscounted the essentials: leave the score alone
+    low = g.model_copy(update={"score": 2})
+    assert cap_by_essentials(low, 3) is low             # already under the cap

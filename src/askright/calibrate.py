@@ -34,7 +34,7 @@ class ItemStats:
 
 def item_stats(answers: list[dict], questions: dict[str, Question], min_n: int = config.CALIBRATION_MIN_ANSWERS):
     """answers: dicts with candidate_id, question_id, score (1-5), source ('real' or 'synthetic')."""
-    real = [a for a in answers if a.get("source", "real") == "real" and a.get("score") is not None]
+    real = [a for a in answers if a.get("source", "real") in config.COUNTED_SOURCES and a.get("score") is not None]
     by_cand: dict[str, dict[str, int]] = defaultdict(dict)
     for a in real:
         by_cand[a["candidate_id"]][a["question_id"]] = int(a["score"])

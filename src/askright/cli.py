@@ -224,11 +224,12 @@ def cmd_simulate(a):
 
     responses: dict[str, dict[str, int]] = {}
     for r in _answers(a.answers):
-        if r.get("source", "real") == "real" and r.get("phase") == "calibration" and r.get("score") is not None:
+        counted = r.get("source", "real") in config.COUNTED_SOURCES
+        if counted and r.get("phase") == "calibration" and r.get("score") is not None:
             responses.setdefault(r["candidate_id"], {})[r["question_id"]] = int(r["score"])
     with open(a.experts, newline="", encoding="utf-8") as f:
         expert = {r["candidate_id"]: float(r["rating"]) for r in csv.DictReader(f)}
-    fixed = [ln.strip() for ln in Path(a.fixed_form).read_text().splitlines() if ln.strip()]
+    fixed = [ln.strip() for ln in Path(a.fixed_form).read_text().splitlines() if ln.strip() and not ln.startswith("#")]
     result = simulate(responses, bank.load(), fixed, expert, k=a.k)
     _save("simulation.json", result)
     print(json.dumps(result, indent=2))
