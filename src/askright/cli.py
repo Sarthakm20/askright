@@ -274,7 +274,8 @@ def cmd_compare_build(a):
     from askright import compare
     from askright.llm import get_llm
 
-    rows = [r for r in load_skill_map(config.SKILL_MAP_CSV) if r.role == a.role]
+    rows = [r for r in load_skill_map(config.SKILL_MAP_CSV)
+            if r.role == a.role and (not a.levels or r.level in a.levels)]
     existing = bank.load(a.role)
     baseline, generator = get_llm("baseline"), get_llm("generator")
     items, short = [], []
@@ -480,6 +481,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--role", default="data_analyst")
     s.add_argument("--per-cell", type=int, default=2)
     s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--levels", nargs="*", help="only these levels, e.g. beginner intermediate")
     s.set_defaults(fn=cmd_compare_build)
 
     s = sub.add_parser("compare-score", help="three-way blind comparison: score the filled sheets")

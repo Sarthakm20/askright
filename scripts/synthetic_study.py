@@ -9,6 +9,7 @@ AI model and recorded in study/synthetic/roles.json, and the report carries a ba
   python scripts/synthetic_study.py answers      32 simulated candidates answer 16 questions; the grader scores them
   python scripts/synthetic_study.py regrade      grade all answers with the current grader prompt (keeps old scores)
   python scripts/synthetic_study.py gold         2 other models score 100 of those answers blind (stand-in humans)
+  python scripts/synthetic_study.py rate         2 outside models rate the blind comparison sheet
   python scripts/synthetic_study.py experts      true abilities as expert ratings + a fixed form for the simulation
 
 Every step can be re-run: finished work is skipped (LLM replies are also cached). Then, with AR_STUDY=synthetic:
@@ -105,6 +106,19 @@ class _Name(BaseModel):
 class _Names(BaseModel):
     model_config = ConfigDict(extra="forbid")
     names: list[_Name]
+
+
+class _QRating(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    blind_id: str
+    correctness: int
+    clarity: int
+    level_fit: int
+
+
+class _QRatings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ratings: list[_QRating]
 
 
 def llm(spec):
@@ -432,6 +446,48 @@ def reviewer_a():
         print(f"reviewer A {i}/{len(picked)}", flush=True)
 
 
+# Three-way comparison raters: neither wrote nor judged any of the questions, and neither is Google (the
+# generator for sources A, B and C). Claude can't rate: it read the source-C questions in the key review.
+RATERS = {"rater_qwen": ("qwen/qwen3.8-27b", GROQ, "GROQ_API_KEY"),
+          "rater_gptoss20b": ("openai/gpt-oss-20b", GROQ, "GROQ_API_KEY")}
+RATE_SYSTEM = (
+    "You are an experienced data analyst who interviews candidates for entry- to mid-level Data Analyst jobs. "
+    "Rate each interview question from 1 (poor) to 5 (excellent) on three criteria:\n"
+    "- correctness: technically accurate, answerable, with a defensible right answer; no false premise\n"
+    "- clarity: unambiguous and well written; a candidate knows what is being asked\n"
+    "- level_fit: matches the stated level (beginner, intermediate or advanced)\n"
+    "Judge each question on its own. Return one rating per blind_id.")
+
+
+def rate():
+    """Each rater fills its own copy of the blind sheet (comparison/<rater>.csv), 10 questions per call."""
+    from askright import compare
+
+    sheet = config.COMPARISON / "rating_sheet.csv"
+    with open(sheet, newline="", encoding="utf-8-sig") as f:
+        items = list(csv.DictReader(f))
+    for name, spec in RATERS.items():
+        out = config.COMPARISON / f"{name}.csv"
+        done = compare.load_ratings(out) if out.exists() else {}
+        model = llm(spec)
+        for start in range(0, len(items), 10):
+            chunk = [r for r in items[start:start + 10] if r["blind_id"] not in done]
+            if not chunk:
+                continue
+            listing = "\n\n".join(f"{r['blind_id']} (level: {r['level']}, skill: {r['skill']})\n{r['question']}"
+                                   for r in chunk)
+            got = ask(model, RATE_SYSTEM, listing, _QRatings).ratings
+            for g in got:
+                if g.blind_id in {r["blind_id"] for r in chunk}:
+                    done[g.blind_id] = {c: max(1, min(5, getattr(g, c))) for c in compare.CRITERIA}
+            with open(out, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=compare.SHEET_COLUMNS)
+                w.writeheader()
+                for r in items:
+                    w.writerow({**r, **done.get(r["blind_id"], {c: "" for c in compare.CRITERIA})})
+            print(f"{name}: {len(done)}/{len(items)}", flush=True)
+
+
 def experts():
     cands = json.loads((W / "answers" / "candidates.json").read_text(encoding="utf-8"))
     with open(W / "data" / "expert_ratings.csv", "w", newline="", encoding="utf-8") as f:
@@ -449,7 +505,7 @@ def experts():
 
 if __name__ == "__main__":
     steps = {"setup": setup, "keys": keys, "checks": checks, "answers": answers, "regrade": regrade,
-             "reviewer-a": reviewer_a, "gold": gold,
+             "reviewer-a": reviewer_a, "gold": gold, "rate": rate,
              "experts": experts}
     for name in sys.argv[1:] or ["setup"]:
         steps[name]()
